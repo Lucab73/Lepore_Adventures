@@ -519,7 +519,13 @@
       loadTrimmedSprite('lepore_walk4.png'),
       loadTrimmedSprite('lepore_cartello.png'),
       loadTrimmedSprite('lepore_ombrello.png'),
-      loadTrimmedSprite('lepore_jump.png') 
+      loadTrimmedSprite('lepore_jump.png'),
+      loadTrimmedSprite('lepore_cartello_walk1.png'),
+      loadTrimmedSprite('lepore_cartello_walk2.png'),
+      loadTrimmedSprite('lepore_cartello_jump.png'),
+      loadTrimmedSprite('lepore_ombrello_walk1.png'),
+      loadTrimmedSprite('lepore_ombrello_walk2.png'),
+      loadTrimmedSprite('lepore_ombrello_jump.png') 
     ]).then(([meloni, front, side, bossBg, intro, sIdle, sWalk1, sWalk2, sWalk4, sCartello, sOmbrello]) => {
       imgMeloni = meloni;
       imgFront = front;
@@ -528,10 +534,13 @@
       imgBolognaIntro = intro;
 
       sindacoSprites.idle = sIdle;
-      // Usiamo solo walk1, walk2 e walk4 per evitare la ripetizione identica di walk3
-      sindacoSprites.walk = [sWalk1, sWalk2, sWalk4].filter(s => s && s.loaded);
+      sindacoSprites.walk = [sWalk1, sWalk2].filter(s => s && s.loaded);
       sindacoSprites.cartello = sCartello;
       sindacoSprites.ombrello = sOmbrello;
+      sindacoSprites.cartelloWalk = [sCartW1, sCartW2].filter(s => s && s.loaded);
+      sindacoSprites.ombrelloWalk = [sOmbrW1, sOmbrW2].filter(s => s && s.loaded);
+      sindacoSprites.cartelloJump = sCartJump;
+      sindacoSprites.ombrelloJump = sOmbrJump;  
 
       assetsReady = true;
       document.getElementById('loadingStatus').textContent = "Risorse pronte!";
@@ -1200,27 +1209,56 @@
         function getPlayerSpriteEntry(p) {
       const hasWeapon = p.powerUpTimer > 0;
       const isMoving = Math.abs(p.vx) > 0.5;
+      const fps = 9;
 
-      // 1. Power-up attivi
-      if (hasWeapon) {
-        if (level === 7 && sindacoSprites.ombrello && sindacoSprites.ombrello.loaded) {
-          return { entry: sindacoSprites.ombrello, showsWeaponInSprite: true };
+      // 1. Salto (con priorità agli sprite con arma se il power-up è attivo)
+      if (!p.onGround) {
+        if (hasWeapon) {
+          if (level === 7 && sindacoSprites.ombrelloJump && sindacoSprites.ombrelloJump.loaded) {
+            return { entry: sindacoSprites.ombrelloJump, showsWeaponInSprite: true };
+          }
+          if (level !== 7 && sindacoSprites.cartelloJump && sindacoSprites.cartelloJump.loaded) {
+            return { entry: sindacoSprites.cartelloJump, showsWeaponInSprite: true };
+          }
         }
-        if (level !== 7 && sindacoSprites.cartello && sindacoSprites.cartello.loaded) {
-          return { entry: sindacoSprites.cartello, showsWeaponInSprite: true };
+        if (sindacoSprites.jump && sindacoSprites.jump.loaded) {
+          return { entry: sindacoSprites.jump, showsWeaponInSprite: false };
         }
       }
-      // 2. Corsa (cicla sui 3 frame: walk1 -> walk2 -> walk4)
+
+      // 2. Power-up attivi a terra (corsa o fermo)
+      if (hasWeapon) {
+        if (level === 7) {
+          if (isMoving && sindacoSprites.ombrelloWalk && sindacoSprites.ombrelloWalk.length > 0) {
+            const idx = Math.floor((performance.now() / 1000) * fps) % sindacoSprites.ombrelloWalk.length;
+            return { entry: sindacoSprites.ombrelloWalk[idx], showsWeaponInSprite: true };
+          }
+          if (sindacoSprites.ombrello && sindacoSprites.ombrello.loaded) {
+            return { entry: sindacoSprites.ombrello, showsWeaponInSprite: true };
+          }
+        } else {
+          if (isMoving && sindacoSprites.cartelloWalk && sindacoSprites.cartelloWalk.length > 0) {
+            const idx = Math.floor((performance.now() / 1000) * fps) % sindacoSprites.cartelloWalk.length;
+            return { entry: sindacoSprites.cartelloWalk[idx], showsWeaponInSprite: true };
+          }
+          if (sindacoSprites.cartello && sindacoSprites.cartello.loaded) {
+            return { entry: sindacoSprites.cartello, showsWeaponInSprite: true };
+          }
+        }
+      }
+
+      // 3. Corsa normale
       if (isMoving && sindacoSprites.walk && sindacoSprites.walk.length > 0) {
-        const fps = 9; // Aumenta a 11 per corsa più rapida, abbassa a 7 per camminata più calma
         const idx = Math.floor((performance.now() / 1000) * fps) % sindacoSprites.walk.length;
         return { entry: sindacoSprites.walk[idx], showsWeaponInSprite: false };
       }
-      // 3. Idle (default)
+
+      // 4. Idle (default)
       if (sindacoSprites.idle && sindacoSprites.idle.loaded) {
         return { entry: sindacoSprites.idle, showsWeaponInSprite: false };
       }
       return null;
+    }rn null;
     }
 
     function drawPlayer() {
@@ -1288,7 +1326,7 @@
         const srcH = trim ? trim.h : img.height;
         const aspect = srcW / srcH;
 
-        const drawH = p.height * 1.15;
+        const drawH = p.height * 1.7;
         const drawW = drawH * aspect;
 
         ctx.drawImage(img, srcX, srcY, srcW, srcH, -drawW / 2, -drawH, drawW, drawH);
