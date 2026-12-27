@@ -516,17 +516,21 @@
       loadTrimmedSprite('lepore_idle.png'),
       loadTrimmedSprite('lepore_walk1.png'),
       loadTrimmedSprite('lepore_walk2.png'),
-      loadTrimmedSprite('lepore_walk4.png'),
-      loadTrimmedSprite('lepore_cartello.png'),
-      loadTrimmedSprite('lepore_ombrello.png'),
       loadTrimmedSprite('lepore_jump.png'),
+      loadTrimmedSprite('lepore_cartello.png'),
       loadTrimmedSprite('lepore_cartello_walk1.png'),
       loadTrimmedSprite('lepore_cartello_walk2.png'),
       loadTrimmedSprite('lepore_cartello_jump.png'),
+      loadTrimmedSprite('lepore_ombrello.png'),
       loadTrimmedSprite('lepore_ombrello_walk1.png'),
       loadTrimmedSprite('lepore_ombrello_walk2.png'),
-      loadTrimmedSprite('lepore_ombrello_jump.png') 
-    ]).then(([meloni, front, side, bossBg, intro, sIdle, sWalk1, sWalk2, sWalk4, sCartello, sOmbrello]) => {
+      loadTrimmedSprite('lepore_ombrello_jump.png')
+    ]).then(([
+      meloni, front, side, bossBg, intro,
+      sIdle, sWalk1, sWalk2, sJump,
+      sCartello, sCartW1, sCartW2, sCartJump,
+      sOmbrello, sOmbrW1, sOmbrW2, sOmbrJump
+    ]) => {
       imgMeloni = meloni;
       imgFront = front;
       imgSide = side;
@@ -535,12 +539,13 @@
 
       sindacoSprites.idle = sIdle;
       sindacoSprites.walk = [sWalk1, sWalk2].filter(s => s && s.loaded);
+      sindacoSprites.jump = sJump;
       sindacoSprites.cartello = sCartello;
-      sindacoSprites.ombrello = sOmbrello;
       sindacoSprites.cartelloWalk = [sCartW1, sCartW2].filter(s => s && s.loaded);
-      sindacoSprites.ombrelloWalk = [sOmbrW1, sOmbrW2].filter(s => s && s.loaded);
       sindacoSprites.cartelloJump = sCartJump;
-      sindacoSprites.ombrelloJump = sOmbrJump;  
+      sindacoSprites.ombrello = sOmbrello;
+      sindacoSprites.ombrelloWalk = [sOmbrW1, sOmbrW2].filter(s => s && s.loaded);
+      sindacoSprites.ombrelloJump = sOmbrJump;
 
       assetsReady = true;
       document.getElementById('loadingStatus').textContent = "Risorse pronte!";
@@ -1258,7 +1263,6 @@
         return { entry: sindacoSprites.idle, showsWeaponInSprite: false };
       }
       return null;
-    }rn null;
     }
 
     function drawPlayer() {
