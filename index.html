@@ -518,7 +518,8 @@
       loadTrimmedSprite('lepore_walk2.png'),
       loadTrimmedSprite('lepore_walk4.png'),
       loadTrimmedSprite('lepore_cartello.png'),
-      loadTrimmedSprite('lepore_ombrello.png')
+      loadTrimmedSprite('lepore_ombrello.png'),
+      loadTrimmedSprite('lepore_jump.png') 
     ]).then(([meloni, front, side, bossBg, intro, sIdle, sWalk1, sWalk2, sWalk4, sCartello, sOmbrello]) => {
       imgMeloni = meloni;
       imgFront = front;
@@ -1196,8 +1197,7 @@
         if (showFlag) { const poleX = sx + 80; const poleTop = goal.y + 40 - flagHeight; ctx.fillStyle = '#333'; ctx.fillRect(poleX - 3, poleTop, 6, flagHeight); if (flagHeight > 20) { const flagW = 80, flagH = 50, stripeW = flagW / 6; for (let i = 0; i < 6; i++) { ctx.fillStyle = i % 2 === 0 ? '#ce2b37' : '#1e3a8a'; ctx.fillRect(poleX + 5 + i * stripeW, poleTop + Math.sin(Date.now() / 200 + i * 0.5) * 3, stripeW + 1, flagH); } } }
       }
     }
-
-    function getPlayerSpriteEntry(p) {
+        function getPlayerSpriteEntry(p) {
       const hasWeapon = p.powerUpTimer > 0;
       const isMoving = Math.abs(p.vx) > 0.5;
 
@@ -1323,7 +1323,8 @@
         ctx.globalAlpha = 1;
         ctx.filter = "none";
         return;
-      }
+      } 
+  
 
       // --- FALLBACK ORIGINALE (se i PNG non sono ancora caricati) ---
       if (isMoving && p.onGround) { p.walkTimer++; if (p.walkTimer > 5) { p.walkTimer = 0; p.walkFrame = (p.walkFrame + 1) % 4; } }
