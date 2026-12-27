@@ -452,11 +452,58 @@
       });
     }
 
+    function computeTrimBox(img) {
+      try {
+        const w = img.naturalWidth || img.width;
+        const h = img.naturalHeight || img.height;
+        if (!w || !h) return null;
+        const off = document.createElement('canvas');
+        off.width = w;
+        off.height = h;
+        const octx = off.getContext('2d');
+        octx.drawImage(img, 0, 0);
+        const data = octx.getImageData(0, 0, w, h).data;
+        let minX = w, minY = h, maxX = -1, maxY = -1;
+        for (let y = 0; y < h; y++) {
+          for (let x = 0; x < w; x++) {
+            if (data[(y * w + x) * 4 + 3] > 20) {
+              if (x < minX) minX = x;
+              if (x > maxX) maxX = x;
+              if (y < minY) minY = y;
+              if (y > maxY) maxY = y;
+            }
+          }
+        }
+        if (maxX === -1) return null;
+        return { x: minX, y: minY, w: maxX - minX + 1, h: maxY - minY + 1 };
+      } catch (e) {
+        return null; // Fallback automatico se aperto in locale (file://)
+      }
+    }
+
+    function loadTrimmedSprite(src) {
+      return new Promise(resolve => {
+        const img = new Image();
+        const entry = { img, loaded: false, trim: null };
+        img.onload = () => {
+          entry.trim = computeTrimBox(img);
+          entry.loaded = true;
+          resolve(entry);
+        };
+        img.onerror = () => {
+          console.warn("Sprite opzionale non trovato:", src);
+          resolve(entry);
+        };
+        img.src = src;
+      });
+    }
+
     let imgMeloni = new Image();
     let imgFront = new Image();
     let imgSide = new Image();
     let imgBossBackground = new Image();
     let imgBolognaIntro = new Image();
+    const sindacoSprites = {};
     let assetsReady = false;
 
     Promise.all([
@@ -464,25 +511,32 @@
       loadImage('Lepore_fronte.png'),
       loadImage('Sindaco_dx.png'),
       loadImage('Livello Boss.jpg'),
-      loadImage('Bologna_intro.jpeg')
-    ]).then(([meloni, front, side, bossBg, intro]) => {
+      loadImage('Bologna_intro.jpeg'),
+      // --- Nuovi sprite interi del Sindaco ---
+      loadTrimmedSprite('lepore_idle.png'),
+      loadTrimmedSprite('lepore_walk1.png'),
+      loadTrimmedSprite('lepore_walk2.png'),
+      loadTrimmedSprite('lepore_walk4.png'),
+      loadTrimmedSprite('lepore_cartello.png'),
+      loadTrimmedSprite('lepore_ombrello.png')
+    ]).then(([meloni, front, side, bossBg, intro, sIdle, sWalk1, sWalk2, sWalk4, sCartello, sOmbrello]) => {
       imgMeloni = meloni;
       imgFront = front;
       imgSide = side;
       imgBossBackground = bossBg;
       imgBolognaIntro = intro;
+
+      sindacoSprites.idle = sIdle;
+      // Usiamo solo walk1, walk2 e walk4 per evitare la ripetizione identica di walk3
+      sindacoSprites.walk = [sWalk1, sWalk2, sWalk4].filter(s => s && s.loaded);
+      sindacoSprites.cartello = sCartello;
+      sindacoSprites.ombrello = sOmbrello;
+
       assetsReady = true;
       document.getElementById('loadingStatus').textContent = "Risorse pronte!";
       document.getElementById('loadingStatus').style.color = "#4ade80";
       document.getElementById('startBtn').style.display = "inline-block";
     });
-
-    setTimeout(() => {
-      if (!assetsReady) {
-        document.getElementById('loadingStatus').textContent = "Avvio forzato...";
-        document.getElementById('startBtn').style.display = "inline-block";
-      }
-    }, 4000);
 
     // --- MUSICA ---
     let backgroundMusic = null; 
@@ -1143,17 +1197,135 @@
       }
     }
 
+    function getPlayerSpriteEntry(p) {
+      const hasWeapon = p.powerUpTimer > 0;
+      const isMoving = Math.abs(p.vx) > 0.5;
+
+      // 1. Power-up attivi
+      if (hasWeapon) {
+        if (level === 7 && sindacoSprites.ombrello && sindacoSprites.ombrello.loaded) {
+          return { entry: sindacoSprites.ombrello, showsWeaponInSprite: true };
+        }
+        if (level !== 7 && sindacoSprites.cartello && sindacoSprites.cartello.loaded) {
+          return { entry: sindacoSprites.cartello, showsWeaponInSprite: true };
+        }
+      }
+      // 2. Corsa (cicla sui 3 frame: walk1 -> walk2 -> walk4)
+      if (isMoving && sindacoSprites.walk && sindacoSprites.walk.length > 0) {
+        const fps = 9; // Aumenta a 11 per corsa più rapida, abbassa a 7 per camminata più calma
+        const idx = Math.floor((performance.now() / 1000) * fps) % sindacoSprites.walk.length;
+        return { entry: sindacoSprites.walk[idx], showsWeaponInSprite: false };
+      }
+      // 3. Idle (default)
+      if (sindacoSprites.idle && sindacoSprites.idle.loaded) {
+        return { entry: sindacoSprites.idle, showsWeaponInSprite: false };
+      }
+      return null;
+    }
+
     function drawPlayer() {
-      if (isDead) { ctx.globalAlpha = playerOpacity; drawTombstone(player.x + player.width / 2 - cameraX, player.y + player.height - 30); ctx.globalAlpha = 1; return; }
+      if (isDead) {
+        ctx.globalAlpha = playerOpacity;
+        drawTombstone(player.x + player.width / 2 - cameraX, player.y + player.height - 30);
+        ctx.globalAlpha = 1;
+        return;
+      }
+
       const p = player;
       const screenX = p.x - cameraX;
       const isMoving = Math.abs(p.vx) > 0.5;
       const hasWeapon = p.powerUpTimer > 0;
+      const spriteInfo = getPlayerSpriteEntry(p);
 
+      // Lampeggio se il Sindaco è in acqua nel Ravone (level === 7)
       if (playerInWater && Math.floor(Date.now() / 100) % 2 === 0) {
-        ctx.globalAlpha = 0.6; ctx.filter = "sepia(1) hue-rotate(-50deg) saturate(5)";
+        ctx.globalAlpha = 0.6;
+        ctx.filter = "sepia(1) hue-rotate(-50deg) saturate(5)";
       }
 
+      if (spriteInfo) {
+        const { entry, showsWeaponInSprite } = spriteInfo;
+        const img = entry.img;
+        const trim = entry.trim;
+        const phase = (performance.now() / 1000) * 6;
+
+        let offsetY = 0;
+        let rot = 0;
+        let scaleX = p.facing < 0 ? -1 : 1;
+        let scaleY = 1;
+
+        if (!p.onGround) {
+          // Squash & stretch in salto/caduta (non avendo ancora uno sprite di salto dedicato)
+          const stretch = Math.min(0.14, Math.abs(p.vy) * 0.012);
+          if (p.vy < 0) {
+            scaleX *= (1 - stretch * 0.5);
+            scaleY *= (1 + stretch);
+          } else {
+            scaleX *= (1 + stretch * 0.4);
+            scaleY *= (1 - stretch * 0.5);
+          }
+          rot = p.vy < 0 ? -0.04 : 0.05;
+        } else if (isMoving) {
+          // Leggero rimbalzo e inclinazione in corsa
+          offsetY = -Math.abs(Math.sin(phase * 2.2)) * 6;
+          rot = Math.sin(phase * 2.2) * 0.04;
+        } else {
+          // Respiro da fermo
+          offsetY = Math.sin(phase) * 2;
+          scaleY *= 1 + Math.sin(phase) * 0.018;
+        }
+
+        ctx.save();
+        // Pivot ancorato esattamente al centro dei piedi
+        ctx.translate(screenX + p.width / 2, p.y + p.height);
+        ctx.translate(0, offsetY);
+        ctx.rotate(rot);
+        ctx.scale(scaleX, scaleY);
+
+        const srcX = trim ? trim.x : 0;
+        const srcY = trim ? trim.y : 0;
+        const srcW = trim ? trim.w : img.width;
+        const srcH = trim ? trim.h : img.height;
+        const aspect = srcW / srcH;
+
+        const drawH = p.height * 1.15;
+        const drawW = drawH * aspect;
+
+        ctx.drawImage(img, srcX, srcY, srcW, srcH, -drawW / 2, -drawH, drawW, drawH);
+
+        // Fallback arma solo se il power-up è attivo ma manca il PNG dedicato
+        if (hasWeapon && !showsWeaponInSprite) {
+          ctx.save();
+          if (level === 7) {
+            ctx.translate(drawW * 0.15, -drawH - 2);
+            drawHeldUmbrella(ctx);
+          } else {
+            ctx.translate(drawW * 0.35, -drawH * 0.48);
+            ctx.rotate(0.75);
+            drawSignWeapon(ctx, 0, -35);
+          }
+          ctx.restore();
+        }
+
+        // Effetto acqua sui piedi nel livello del Ravone (level === 7)
+        if (level === 7 && p.y >= waterLevel - 40) {
+          ctx.fillStyle = 'rgba(107, 87, 66, 0.8)';
+          ctx.fillRect(-30, -14, 60, 20);
+          ctx.strokeStyle = 'rgba(255,255,255,0.3)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(-30, -14);
+          ctx.lineTo(30, -14);
+          ctx.stroke();
+        }
+
+        ctx.restore();
+        ctx.globalAlpha = 1;
+        ctx.filter = "none";
+        return;
+      }
+
+      // --- FALLBACK ORIGINALE (se i PNG non sono ancora caricati) ---
       if (isMoving && p.onGround) { p.walkTimer++; if (p.walkTimer > 5) { p.walkTimer = 0; p.walkFrame = (p.walkFrame + 1) % 4; } }
       else p.walkFrame = 0;
 
@@ -1161,7 +1333,6 @@
       ctx.translate(screenX + p.width / 2, p.y + p.height / 2);
       if (p.facing < 0) ctx.scale(-1, 1);
 
-      // Borsa Soldi
       ctx.fillStyle = '#8B4513';
       if (!isMoving) {
         ctx.beginPath(); ctx.ellipse(18, -10, 18, 22, 0.2, 0, Math.PI * 2); ctx.fill();
@@ -1174,20 +1345,15 @@
       if (isMoving) { ctx.rotate(-0.3); ctx.translate(25, 10); ctx.rotate(0.2); }
 
       const armSwing = isMoving ? Math.sin(p.walkFrame * Math.PI / 2) * 18 : 0;
-
-      // Gambe (FIX precedenza operatori con parentesi)
       ctx.fillStyle = '#c7926b';
       if (isMoving) { ctx.save(); ctx.rotate(-0.1); ctx.fillRect(-10, -35, 20, 25); ctx.restore(); }
       else ctx.fillRect(-8, -35, 16, 25);
 
       ctx.fillStyle = '#1a1a2e';
-      if (!isMoving) {
-        ctx.fillRect(-12, 20, 10, 25);
-        ctx.fillRect(2, 20, 10, 25);
-      } else {
+      if (!isMoving) { ctx.fillRect(-12, 20, 10, 25); ctx.fillRect(2, 20, 10, 25); }
+      else {
         const legOffset = Math.sin(p.walkFrame * Math.PI / 2) * 10;
-        ctx.fillRect(-10, 20 + legOffset, 9, 25);
-        ctx.fillRect(1, 20 - legOffset, 9, 25);
+        ctx.fillRect(-10, 20 + legOffset, 9, 25); ctx.fillRect(1, 20 - legOffset, 9, 25);
       }
 
       const handX = isMoving ? armSwing + 5 : 35;
@@ -1202,7 +1368,6 @@
         ctx.restore();
       }
 
-      // Corpo
       ctx.fillStyle = '#1a1a2e';
       if (!isMoving) {
         ctx.fillRect(-18, -20, 36, 40); ctx.lineWidth = 5;
@@ -1216,7 +1381,6 @@
         ctx.strokeStyle = '#ce2b37'; ctx.beginPath(); ctx.moveTo(18, -8); ctx.lineTo(-2, 19); ctx.stroke();
       }
 
-      // Braccia
       ctx.strokeStyle = '#1a1a2e'; ctx.lineWidth = 7;
       if (!isMoving) {
         ctx.beginPath(); ctx.moveTo(-18, -15); ctx.lineTo(-25, 10); ctx.stroke();
@@ -1225,10 +1389,8 @@
       } else {
         ctx.beginPath(); ctx.moveTo(0, -5); ctx.lineTo(handX, handY); ctx.stroke();
       }
-
       ctx.fillStyle = '#c7926b'; ctx.beginPath(); ctx.arc(handX, handY + 3, 5, 0, Math.PI * 2); ctx.fill();
 
-      // Testa
       ctx.save(); ctx.beginPath();
       if (!isMoving) { ctx.arc(0, -45, 24, 0, Math.PI * 2); ctx.closePath(); ctx.clip(); ctx.drawImage(imgFront, -24, -69, 48, 48); }
       else { ctx.translate(5, -45); ctx.arc(0, 0, 23, 0, Math.PI * 2); ctx.closePath(); ctx.clip(); ctx.drawImage(imgSide, -23, -23, 46, 46); }
