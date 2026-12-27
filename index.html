@@ -1213,7 +1213,7 @@
     }
         function getPlayerSpriteEntry(p) {
       const hasWeapon = p.powerUpTimer > 0;
-      const isMoving = Math.abs(p.vx) > 0.5;
+      const isMoving = Math.abs(p.vx) > 0.5 && !playerFrozen;
       const fps = 9;
 
       // 1. Salto (con priorità agli sprite con arma se il power-up è attivo)
@@ -2321,6 +2321,7 @@
     function checkLevelCompletion() {
       if (goal && player.x > goal.x - 40 && player.x < goal.x + 80 && !goal.reached) {
         goal.reached = true; levelComplete = true; playerFrozen = true; playSound('win');
+        player.vx = 0; player.vy = 0;
         stopAllVoices();
         levelEndPhase = 1; // Avvia sequenza pulita in update()
       }
